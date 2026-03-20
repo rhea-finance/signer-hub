@@ -1,0 +1,12 @@
+[package]
+name = "signer-hub-interaction"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Reusable interaction traits and terminal prompts for signer-hub"
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+rpassword.workspace = true

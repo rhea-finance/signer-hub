@@ -1,0 +1,19 @@
+[package]
+name = "build-embedded-signer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Example binary showing build-time embedding of startup_ciphertext_b64"
+publish = false
+
+[[bin]]
+name = "build-embedded-signer"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+bs58.workspace = true
+serde_json.workspace = true
+signer-hub-core = { path = "../../crates/signer-hub-core" }
+signer-hub-interaction = { path = "../../crates/signer-hub-interaction" }
