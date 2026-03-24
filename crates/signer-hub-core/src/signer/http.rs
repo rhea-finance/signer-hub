@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use reqwest::{
     Client as AsyncClient,
     blocking::Client as BlockingClient,
@@ -45,9 +47,13 @@ struct JsonRpcErrorResponse {
 
 impl HttpSigner {
     pub fn new(config: HttpSignerConfig) -> Self {
+        let async_client = AsyncClient::builder()
+            .timeout(Duration::from_millis(config.timeout_ms))
+            .build()
+            .expect("failed to build async HTTP client");
         Self {
             config,
-            async_client: AsyncClient::new(),
+            async_client,
         }
     }
 
@@ -81,6 +87,13 @@ impl HttpSigner {
         })?;
         headers.insert("X-API-Key", value);
         Ok(headers)
+    }
+
+    fn build_blocking_client(&self) -> Result<BlockingClient, SignerHubError> {
+        BlockingClient::builder()
+            .timeout(Duration::from_millis(self.config.timeout_ms))
+            .build()
+            .map_err(|err| SignerHubError::HttpSignerRequestFailed(err.to_string()))
     }
 
     fn build_body<'a>(&self, request: &'a SignTransactionRequest) -> JsonRpcRequest<'a> {
@@ -150,7 +163,8 @@ impl TransactionSigner for HttpSigner {
         Self::validate_request(request)?;
         let headers = self.build_headers()?;
         let body = self.build_body(request);
-        let response = BlockingClient::new()
+        let response = self
+            .build_blocking_client()?
             .post(self.jsonrpc_url())
             .headers(headers)
             .json(&body)
@@ -176,6 +190,7 @@ mod tests {
         io::{Read, Write},
         net::TcpListener,
         thread,
+        time::Duration,
     };
 
     use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -195,6 +210,7 @@ mod tests {
         HttpSigner::new(HttpSignerConfig {
             url: "http://127.0.0.1:8080".to_string(),
             api_key: "test-api-key".to_string(),
+            timeout_ms: 5_000,
         })
     }
 
@@ -208,7 +224,10 @@ mod tests {
         }
     }
 
-    fn spawn_jsonrpc_server(body: String) -> (String, thread::JoinHandle<()>) {
+    fn spawn_delayed_jsonrpc_server(
+        delay: Duration,
+        body: String,
+    ) -> (String, thread::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let server = thread::spawn(move || {
@@ -218,21 +237,43 @@ mod tests {
             let request = String::from_utf8_lossy(&buffer[..bytes_read]);
             assert!(request.starts_with("POST /jsonrpc HTTP/1.1\r\n"));
             assert!(request.contains("\"method\":\"sign_transaction\""));
+            thread::sleep(delay);
             let response = format!(
                 "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
                 body.len(),
                 body
             );
-            stream.write_all(response.as_bytes()).unwrap();
+            let _ = stream.write_all(response.as_bytes());
         });
         (format!("http://{addr}"), server)
     }
 
+    fn spawn_jsonrpc_server(body: String) -> (String, thread::JoinHandle<()>) {
+        spawn_delayed_jsonrpc_server(Duration::ZERO, body)
+    }
+
+
     #[test]
-    fn exposes_http_config() {
-        let signer = signer();
-        assert_eq!(signer.url(), "http://127.0.0.1:8080");
-        assert_eq!(signer.api_key(), "test-api-key");
+    fn rejects_http_signer_config_without_timeout() {
+        let err = serde_json::from_value::<HttpSignerConfig>(json!({
+            "url": "http://127.0.0.1:8080",
+            "api_key": "test-api-key"
+        }))
+        .unwrap_err();
+
+        assert!(err.to_string().contains("timeout_ms"));
+    }
+
+    #[test]
+    fn deserializes_http_signer_config_with_timeout() {
+        let config: HttpSignerConfig = serde_json::from_value(json!({
+            "url": "http://127.0.0.1:8080",
+            "api_key": "test-api-key",
+            "timeout_ms": 250
+        }))
+        .unwrap();
+
+        assert_eq!(config.timeout_ms, 250);
     }
 
     #[test]
@@ -309,6 +350,7 @@ mod tests {
         let signer = HttpSigner::new(HttpSignerConfig {
             url,
             api_key: "test-api-key".to_string(),
+            timeout_ms: 5_000,
         });
 
         let response = signer
@@ -326,5 +368,68 @@ mod tests {
 
         assert_eq!(response.payload_hash, "abc");
         assert_eq!(response.signed_transaction, "def");
+    }
+
+    #[test]
+    fn signs_transaction_with_blocking_timeout() {
+        let body = json!({
+            "result": {
+                "payload_hash": "abc",
+                "signed_transaction": "def"
+            }
+        })
+        .to_string();
+        let (url, server) = spawn_delayed_jsonrpc_server(Duration::from_millis(50), body);
+        let signer = HttpSigner::new(HttpSignerConfig {
+            url,
+            api_key: "test-api-key".to_string(),
+            timeout_ms: 5,
+        });
+
+        let err = signer
+            .sign_transaction(&base_request(vec![TransactionAction::FunctionCall(
+                FunctionCallActionInput {
+                    method: "ping".to_string(),
+                    args_base64: STANDARD.encode(b"{}"),
+                    gas: "1".to_string(),
+                    deposit: "0".to_string(),
+                },
+            )]))
+            .unwrap_err();
+        server.join().unwrap();
+
+        assert!(matches!(err, SignerHubError::HttpSignerRequestFailed(_)));
+    }
+
+    #[tokio::test]
+    async fn signs_transaction_async_timeout() {
+        let body = json!({
+            "result": {
+                "payload_hash": "abc",
+                "signed_transaction": "def"
+            }
+        })
+        .to_string();
+        let (url, server) = spawn_delayed_jsonrpc_server(Duration::from_millis(50), body);
+        let signer = HttpSigner::new(HttpSignerConfig {
+            url,
+            api_key: "test-api-key".to_string(),
+            timeout_ms: 5,
+        });
+
+        let err = signer
+            .sign_transaction_async(&base_request(vec![TransactionAction::FunctionCall(
+                FunctionCallActionInput {
+                    method: "ping".to_string(),
+                    args_base64: STANDARD.encode(b"{}"),
+                    gas: "1".to_string(),
+                    deposit: "0".to_string(),
+                },
+            )]))
+            .await
+            .unwrap_err();
+        server.join().unwrap();
+
+        assert!(matches!(err, SignerHubError::HttpSignerRequestFailed(_)));
     }
 }

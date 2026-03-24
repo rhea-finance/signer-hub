@@ -15,6 +15,9 @@ fn main() -> Result<()> {
         interaction.prompt_optional_text("Enter http_signer_url (press Enter for default): ")?;
     let encrypted_private_key_b64 = interaction
         .prompt_optional_text("Enter encrypted_private_key_b64 (press Enter to skip): ")?;
+    let http_signer_timeout_ms: u64 = interaction
+        .prompt_text("Enter http_signer_timeout_ms: ")?
+        .parse()?;
     let signer_account_id = interaction.prompt_text("Enter signer_account_id: ")?;
     let signer_backend = if let Some(encrypted_private_key_b64) = encrypted_private_key_b64.clone()
     {
@@ -28,6 +31,7 @@ fn main() -> Result<()> {
             http_signer: HttpSignerConfig {
                 url: http_signer_url.unwrap_or_else(|| "http://127.0.0.1:8080".to_string()),
                 api_key: interaction.prompt_text("Enter http_signer_api_key: ")?,
+                timeout_ms: http_signer_timeout_ms,
             },
         }
     };
@@ -70,6 +74,10 @@ fn main() -> Result<()> {
             println!(
                 "Configured HTTP signer API key: {}",
                 session.http_signer_api_key().unwrap_or("<missing>")
+            );
+            println!(
+                "Configured HTTP signer timeout_ms: {}",
+                http_signer_timeout_ms
             );
             if interaction.confirm(
                 "Fetch final block info and build an HTTP-style signing request now? [Y/n]: ",

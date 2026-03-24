@@ -183,6 +183,7 @@ SignerBackendConfig::Http {
   http_signer: HttpSignerConfig {
     url: String,
     api_key: String,
+    timeout_ms: u64,
   },
 }
 ```
@@ -215,6 +216,7 @@ The canonical public signing request uses the same shape for both local and HTTP
 - The local signer supports multiple actions implemented by the library.
 - The current HTTP signer backend requires exactly one `FunctionCall` action and sends a real JSON-RPC request to `{url}/jsonrpc`.
 - `http_signer.api_key` is required when using the HTTP backend.
+- `http_signer.timeout_ms` is required and sets the total HTTP request timeout in milliseconds.
 - `signed_transaction` is the base64-encoded signed NEAR transaction bytes.
 - `payload_hash` is the lowercase hex transaction payload hash.
 

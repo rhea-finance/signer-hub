@@ -150,6 +150,7 @@ mod tests {
                 http_signer: HttpSignerConfig {
                     url: "http://127.0.0.1:8080".to_string(),
                     api_key: "test-api-key".to_string(),
+                    timeout_ms: 5_000,
                 },
             },
         };
@@ -168,6 +169,7 @@ mod tests {
                 http_signer: HttpSignerConfig {
                     url: "http://127.0.0.1:8080".to_string(),
                     api_key: "test-api-key".to_string(),
+                    timeout_ms: 5_000,
                 },
             },
         };
@@ -188,6 +190,7 @@ mod tests {
                 http_signer: HttpSignerConfig {
                     url: "http://127.0.0.1:8080".to_string(),
                     api_key: String::new(),
+                    timeout_ms: 5_000,
                 },
             },
         };
@@ -208,6 +211,7 @@ mod tests {
                 http_signer: HttpSignerConfig {
                     url: "http://127.0.0.1:8080".to_string(),
                     api_key: "   ".to_string(),
+                    timeout_ms: 5_000,
                 },
             },
         };
@@ -244,6 +248,7 @@ mod tests {
                 http_signer: HttpSignerConfig {
                     url: "http://127.0.0.1:8080".to_string(),
                     api_key: "test-api-key".to_string(),
+                    timeout_ms: 5_000,
                 },
             },
         };
@@ -260,6 +265,7 @@ mod tests {
                 http_signer: HttpSignerConfig {
                     url: "http://127.0.0.1:8080".to_string(),
                     api_key: "test-api-key".to_string(),
+                    timeout_ms: 5_000,
                 },
             },
         };

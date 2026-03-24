@@ -35,6 +35,7 @@ impl SignerBackendConfig {
 pub struct HttpSignerConfig {
     pub url: String,
     pub api_key: String,
+    pub timeout_ms: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
