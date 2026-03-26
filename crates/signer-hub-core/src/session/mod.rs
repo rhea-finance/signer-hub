@@ -14,13 +14,13 @@ use crate::{
     },
 };
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum SignerBackend {
     Local(LocalNearSigner),
     Http(HttpSigner),
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SignerSession {
     pub initialized: InitializedSignerHub,
     backend: SignerBackend,
